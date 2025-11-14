@@ -183,6 +183,8 @@ object Main {
             val kotlinDir = File(folderName, "kotlin")
             val renamedKotlinDir = File(folderName, "kotlin2")
             val protoDir = File(folderName, "com/google/protobuf")
+            val webkitDir = File(folderName, "androidx/webkit")
+            val webkitSupportDir = File(folderName, "org/chromium/support_lib_boundary")
 
             if (modsDir.isDirectory) {
                 fixKotlinAndCopy(modsDir, blueOutputDir)
@@ -193,6 +195,12 @@ object Main {
             }
             if (protoDir.isDirectory) {
                 fixKotlinAndCopy(protoDir, File(bluecordDir, "_doNotTouch/protobuf"))
+            }
+            if (webkitDir.isDirectory) {
+                fixKotlinAndCopy(webkitDir, File(bluecordDir, "_doNotTouch/webkit"))
+            }
+            if (webkitSupportDir.isDirectory) {
+                fixKotlinAndCopy(webkitSupportDir, File(bluecordDir, "_doNotTouch/webkit"))
             }
         }
         val end = System.currentTimeMillis()
