@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.IOException
 import java.nio.file.*
+import kotlin.io.path.bufferedReader
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
 import kotlin.streams.toList
@@ -122,6 +123,7 @@ object Main {
     private fun injectPatch(config: Config) {
         val start = System.currentTimeMillis()
 
+        val patchedSmaliClassNames = LinkedHashSet<String>()
         val patchDir = config.getPatchDir()
         val patchDeleteFile = config.getPatchFilesToDelete()
 
@@ -145,6 +147,21 @@ object Main {
 
             Files.createDirectories(patchedOutput.parent)
             Files.copy(it, patchedOutput, StandardCopyOption.REPLACE_EXISTING)
+
+            if (config.flags.smaliVerifier) {
+                if (it.name.endsWith(".smali")) {
+                    val smaliClassName = it.bufferedReader().lines().use { lines ->
+                        lines.filter {
+                            line -> line.trim().startsWith(".class ")
+                        }.map { line ->
+                            line.substringAfter('L')
+                                .substringBefore(';')
+                                .replace('/', '.')
+                        }.findFirst()
+                    }.get()
+                    patchedSmaliClassNames.add(smaliClassName)
+                }
+            }
         }
 
         // Delete the files needed to delete
@@ -160,6 +177,12 @@ object Main {
                 LOG.info("Deleting $it")
                 it.delete()
             }
+        }
+
+        if (patchedSmaliClassNames.isNotEmpty()) {
+            config.getSmaliVerifierFiles().writeText(patchedSmaliClassNames.joinToString("\n"))
+        } else {
+            config.getSmaliVerifierFiles().delete()
         }
 
         val end = System.currentTimeMillis()
@@ -187,20 +210,20 @@ object Main {
             val webkitSupportDir = File(folderName, "org/chromium/support_lib_boundary")
 
             if (modsDir.isDirectory) {
-                fixKotlinAndCopy(modsDir, blueOutputDir)
+                fixKotlinAndCopy(config, modsDir, blueOutputDir)
             }
             if (kotlinDir.isDirectory) {
                 kotlinDir.renameTo(renamedKotlinDir)
-                fixKotlinAndCopy(renamedKotlinDir, File(bluecordDir, "_doNotTouch/kotlin2"))
+                fixKotlinAndCopy(config, renamedKotlinDir, File(bluecordDir, "_doNotTouch/kotlin2"))
             }
             if (protoDir.isDirectory) {
-                fixKotlinAndCopy(protoDir, File(bluecordDir, "_doNotTouch/protobuf"))
+                fixKotlinAndCopy(config, protoDir, File(bluecordDir, "_doNotTouch/protobuf"))
             }
             if (webkitDir.isDirectory) {
-                fixKotlinAndCopy(webkitDir, File(bluecordDir, "_doNotTouch/webkit"))
+                fixKotlinAndCopy(config, webkitDir, File(bluecordDir, "_doNotTouch/webkit"))
             }
             if (webkitSupportDir.isDirectory) {
-                fixKotlinAndCopy(webkitSupportDir, File(bluecordDir, "_doNotTouch/webkit"))
+                fixKotlinAndCopy(config, webkitSupportDir, File(bluecordDir, "_doNotTouch/webkit"))
             }
         }
         val end = System.currentTimeMillis()
@@ -232,14 +255,14 @@ object Main {
         }
     }
 
-    private fun fixKotlinAndCopy(inputDir: File, outputDir: File) {
+    private fun fixKotlinAndCopy(config: Config, inputDir: File, outputDir: File) {
         for (smaliFile in FileUtils.listFiles(inputDir, arrayOf("smali"), true)) {
-            fixKotlinFile(smaliFile, false)
+            fixKotlinFile(config, smaliFile, false)
         }
         FileUtils.copyDirectory(inputDir, outputDir, false)
     }
 
-    fun fixKotlinFile(smaliFile: File, removeDebugSymbols: Boolean = false) {
+    fun fixKotlinFile(config: Config, smaliFile: File, removeDebugSymbols: Boolean = false) {
         fun String.removeAnnotation(type: String, clsName: String): String {
             var t = this
             while (true) {
@@ -254,7 +277,7 @@ object Main {
             return t
         }
 
-        val t = smaliFile.readText()
+        var t = smaliFile.readText()
             .replace("Lkotlin/", "Lkotlin2/")
             .replace("kotlin.internal.jdk8.", "kotlin2.internal.jdk8.") // reflection crash fix for random
             .replace("Lkotlinx/", "Lkotlinx2/")
@@ -266,6 +289,11 @@ object Main {
             .removeAnnotation("runtime", "Lkotlin2/Metadata;")
             .removeAnnotation("system", "Ldalvik/annotation/SourceDebugExtension;")
 
+        if (smaliFile.name == "BluecordSmaliVerifier.smali") {
+            LOG.info("writing smali verifier config")
+            t = t.replace(".field private static ENABLED:Z", ".field private static ENABLED:Z = ${config.flags.smaliVerifier}")
+        }
+
         smaliFile.writeText(t)
 
         if (removeDebugSymbols) {
@@ -274,7 +302,7 @@ object Main {
                 !test.startsWith(".param ") &&
                         !test.startsWith(".local ") &&
                         !test.startsWith(".end local") &&
-                        !test.startsWith(".line ") &&
+                        // !test.startsWith(".line ") &&
                         !test.startsWith(".restart ") &&
                         test != "nop"
             }.joinToString("\n").replace("\n{3,}".toRegex(), "\n\n"))

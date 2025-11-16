@@ -51,6 +51,12 @@ class ArgParser {
     var createBetaApk: Boolean = false
 
     @Parameter(
+        names = ["--smali-verifier"],
+        description = "Tests that smali files that are modified by hand pass smali verification checks.",
+    )
+    var smaliVerifier: Boolean = false
+
+    @Parameter(
         description = "[path/to/config/file]"
     )
     private var configFile: String = "config.ini"
@@ -74,7 +80,14 @@ class ArgParser {
                 exitProcess(0)
             }
 
-            val flags = Flags(arguments.quickMode, arguments.keepDebugInfo, arguments.verbose, arguments.createPatches, arguments.createBetaApk)
+            val flags = Flags(
+                quickMode = arguments.quickMode,
+                keepDebugInfo = arguments.keepDebugInfo,
+                verbose = arguments.verbose,
+                createPatches = arguments.createPatches,
+                createBetaApk = arguments.createBetaApk,
+                smaliVerifier = arguments.smaliVerifier
+            )
 
             val ini: Ini = try {
                 Ini(File(arguments.configFile))

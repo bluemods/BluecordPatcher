@@ -95,4 +95,5 @@ data class Config(
      */
     fun getFontsUnzippedDir(): File = File(baseDir, "fonts")
 
+    fun getSmaliVerifierFiles(): File = File(baseDecompiledApk, "assets/test_smali_classes.txt")
 }

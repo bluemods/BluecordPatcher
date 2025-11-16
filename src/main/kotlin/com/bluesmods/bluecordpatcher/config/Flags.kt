@@ -29,5 +29,10 @@ data class Flags(
     /**
      * If true, build the beta app and install it.
      */
-    val createBetaApk: Boolean
+    val createBetaApk: Boolean,
+
+    /**
+     * Tests that smali files that are modified by hand pass smali verification checks.
+     */
+    val smaliVerifier: Boolean,
 )
